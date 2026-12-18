@@ -36,6 +36,9 @@ export type Employee = {
   type: EmploymentType | "";
   status: EmploymentStatus | "";
   supervisor: string;
+  /** Akun login agro milik karyawan ini; null = belum dihubungkan. */
+  userId: number | null;
+  userLabel: string;
   probationStart: string;
   probationEnd: string;
   contractStart: string;
@@ -51,4 +54,4 @@ export type Employee = {
 };
 
 /** Isian form; sisanya diisi server. */
-export type EmployeeForm = Omit<Employee, "id" | "dbId" | "photoFileId" | "resignDate" | "incomplete" | "activity" | "exitDate" | "exitReason" | "hasOpenOffboarding">;
+export type EmployeeForm = Omit<Employee, "id" | "userLabel" | "dbId" | "photoFileId" | "resignDate" | "incomplete" | "activity" | "exitDate" | "exitReason" | "hasOpenOffboarding">;

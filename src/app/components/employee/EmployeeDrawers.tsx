@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { Button, DateInput, Drawer, Input, Select, StatusPill, Textarea, WarningBox } from "../../components";
 import { DEPARTMENTS, EMPLOYMENT_STATUSES, EMPLOYMENT_TYPES, POSITIONS, WORK_LOCATIONS, formatDate, mergedOptions, today, yearsOfService } from "../../lib/config";
 import { useApi } from "../../lib/api";
-import { formErrors, saveEmployee, useEmployeeHistory, useEmployees } from "../../lib/employeeStore";
+import { formErrors, saveEmployee, useEmployeeHistory, useEmployees, useLoginAccounts } from "../../lib/employeeStore";
 import { useOffboardingCases } from "../../lib/offboardingStore";
 import { useCompanies } from "../../store";
 import type { Row } from "../../types";
@@ -14,7 +14,7 @@ import { EmployeePhoto, Field } from "../shared/ModuleUI";
 const emptyEmployee: EmployeeForm = {
   fullName: "", gender: "", pob: "", dob: "", phone: "", email: "", companyEmail: "", address: "",
   emergencyContact: { name: "", relationship: "", phone: "" }, company: "", department: "",
-  position: "", workLocation: "", joinDate: "", type: "", status: "", supervisor: "",
+  position: "", workLocation: "", joinDate: "", type: "", status: "", supervisor: "", userId: null,
   probationStart: "", probationEnd: "", contractStart: "", contractEnd: "", bank: { bankName: "", accountNumber: "", accountName: "" },
 };
 
@@ -34,6 +34,7 @@ export function EmployeeFormDrawer({ open, employee, prefill, onClose, onSaved }
   const [preview, setPreview] = useState("");
   const [saving, setSaving] = useState(false);
   const companies = useCompanies().list;
+  const { accounts, error: accountError } = useLoginAccounts(open, employee?.dbId);
   const set = (key: keyof typeof form, value: unknown) => setForm((current) => ({ ...current, [key]: value }));
   useEffect(() => {
     if (!open) return;
@@ -88,6 +89,15 @@ export function EmployeeFormDrawer({ open, employee, prefill, onClose, onSaved }
       onClose();
     } catch (error) { setErrors(formErrors(error)); } finally { setSaving(false); }
   };
+  const chooseAccount = (id: string) => {
+    const account = accounts.find((item) => String(item.id) === id);
+    // Hanya mengisi yang masih kosong, supaya isian yang sudah diketik tidak tertimpa.
+    setForm((current) => ({
+      ...current, userId: account?.id ?? null,
+      fullName: current.fullName || account?.name || "", position: current.position || account?.position || "",
+      companyEmail: current.companyEmail || account?.email || "", company: current.company || account?.company || "",
+    }));
+  };
   const uploadPhoto = (file?: File) => {
     if (!file) return;
     const error = file.size > 3 * 1024 * 1024 ? "Ukuran foto maksimal 3 MB" : "";
@@ -105,6 +115,7 @@ export function EmployeeFormDrawer({ open, employee, prefill, onClose, onSaved }
     <Drawer open={open} onClose={onClose} title={employee ? "Edit Employee" : "Add New Employee"} footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Batal</Button><Button variant="accent" disabled={saving} onClick={save}>{saving ? "Menyimpan…" : employee ? "Simpan Perubahan" : "Simpan Karyawan"}</Button></div>}>
       <div className="space-y-7">
         {errors.form && <WarningBox title="Data belum dapat disimpan">{errors.form}</WarningBox>}
+        <section className="rounded-xl bg-[#f5f3ff] p-4"><Field label="Akun Login" error={errors.userId || accountError} hint={employee ? "Akun agro milik karyawan ini. Satu akun hanya untuk satu karyawan." : "Pilih akun agro untuk mengisi nama, company, dan position. Kosongkan bila karyawan tidak punya akun."}><Select className="w-full" value={form.userId ?? ""} onChange={(event) => chooseAccount(event.target.value)}><option value="">Tidak punya akun</option>{accounts.map((item) => <option key={item.id} value={item.id}>{[`${item.name} (${item.username})`, item.company].filter(Boolean).join(" · ")}</option>)}</Select></Field></section>
         <section><h3 className="mb-4 text-sm font-bold">Personal Information</h3>
           <div className="mb-4 flex items-center gap-4">
             <div className="flex size-16 items-center justify-center overflow-hidden rounded-full bg-[#f3f4f6]">{preview ? <img src={preview} alt="" className="size-full object-cover" /> : employee?.photoFileId ? <EmployeePhoto employee={employee} className="size-16 text-base" /> : <Camera className="size-5 text-[#9ca3af]" />}</div>
@@ -175,7 +186,7 @@ export function EmployeeProfileDrawer({ employee, open, onClose, onEdit, readOnl
       <div className="my-5 flex gap-1 overflow-x-auto border-b border-[#e5e7eb]">{tabs.map((item) => <button key={item} onClick={() => setTab(item)} className={`shrink-0 border-b-2 px-3 py-3 text-xs font-semibold ${tab === item ? "border-[#6d28d9] text-[#6d28d9]" : "border-transparent text-[#6b7280]"}`}>{item}</button>)}</div>
       {tab === "Overview" && <div className="space-y-6"><div className={detailGrid}><Detail label="Department" value={employee.department} /><Detail label="Position" value={employee.position} /><Detail label="Work Location" value={<span className="flex items-center gap-1.5"><MapPin className="size-4" />{employee.workLocation}</span>} /><Detail label="Status" value={employee.status} /><Detail label="Join Date" value={formatDate(employee.joinDate)} /><Detail label="Years of Service" value={yearsOfService(employee.joinDate, employee.resignDate)} /></div><div className="rounded-2xl border border-[#e5e7eb] p-4"><h3 className="text-sm font-bold">Kelengkapan</h3><div className="mt-4 grid gap-4 sm:grid-cols-3"><Detail label="Documents Uploaded" value={documents.data ? `${documents.data.length} dokumen` : "…"} /><Detail label="Bank Account" value={employee.bank.accountNumber ? "Ya" : "Belum"} /><Detail label="Company Email" value={employee.companyEmail ? "Ya" : "Belum"} /></div></div>{!completed && <WarningBox title="Data belum lengkap">{employee.incomplete.join(", ")}</WarningBox>}</div>}
       {tab === "Personal" && <div className={detailGrid}><Detail label="Full Name" value={employee.fullName} /><Detail label="Gender" value={employee.gender} /><Detail label="Place of Birth" value={employee.pob} /><Detail label="Date of Birth" value={formatDate(employee.dob)} /><Detail label="Phone" value={employee.phone} /><Detail label="Personal Email" value={employee.email} /><Detail label="Company Email" value={employee.companyEmail} /><Detail label="Address" value={employee.address} /><Detail label="Emergency Contact" value={`${employee.emergencyContact.name || "—"} · ${employee.emergencyContact.relationship || "—"} · ${employee.emergencyContact.phone || "—"}`} /></div>}
-      {tab === "Employment" && <div className={detailGrid}><Detail label="Company" value={employee.company} /><Detail label="Employment Type" value={employee.type} /><Detail label="Employment Status" value={employee.status} /><Detail label="Supervisor" value={supervisor ? `${supervisor.fullName} (${supervisor.id})` : "—"} /><Detail label="Probation Period" value={employee.probationStart ? `${formatDate(employee.probationStart)} – ${formatDate(employee.probationEnd)}` : "—"} /><Detail label="Contract Period" value={employee.contractStart ? `${formatDate(employee.contractStart)} – ${formatDate(employee.contractEnd)}` : "—"} /><Detail label="Resign Date" value={formatDate(employee.resignDate)} /></div>}
+      {tab === "Employment" && <div className={detailGrid}><Detail label="Company" value={employee.company} /><Detail label="Employment Type" value={employee.type} /><Detail label="Employment Status" value={employee.status} /><Detail label="Supervisor" value={supervisor ? `${supervisor.fullName} (${supervisor.id})` : "—"} /><Detail label="Probation Period" value={employee.probationStart ? `${formatDate(employee.probationStart)} – ${formatDate(employee.probationEnd)}` : "—"} /><Detail label="Contract Period" value={employee.contractStart ? `${formatDate(employee.contractStart)} – ${formatDate(employee.contractEnd)}` : "—"} /><Detail label="Resign Date" value={formatDate(employee.resignDate)} /><Detail label="Akun Login" value={employee.userLabel || "Belum dihubungkan"} /></div>}
       {tab === "Bank" && (employee.bank.accountNumber ? <div className={detailGrid}><Detail label="Bank" value={employee.bank.bankName} /><Detail label="Account Number" value={<span className="font-mono">{employee.bank.accountNumber}</span>} /><Detail label="Account Name" value={employee.bank.accountName} /></div> : <Empty icon={<Landmark />} text="Rekening belum diisi. Tambahkan lewat tombol Edit." />)}
       {tab === "Documents" && (documents.error ? <Empty icon={<FileText />} text={documents.error} /> : documents.data?.length ? <div className="space-y-2">{documents.data.map((item) => <DocumentLine key={item.id} item={item} />)}</div> : <Empty icon={<FileText />} text={documents.loading ? "Memuat dokumen…" : "Belum ada dokumen. Tambahkan di menu Document Management."} />)}
       {tab === "History" && (history.length ? <div className="space-y-4">{history.map((item) => <div key={item.id} className="relative border-l-2 border-[#ddd6fe] pl-5"><span className="absolute -left-[5px] top-1 size-2 rounded-full bg-[#6d28d9]" /><p className="text-sm font-semibold capitalize">Perubahan {item.type}: {item.from || "—"} → {item.to}</p><p className="mt-1 text-xs text-[#6b7280]">{formatDate(item.effectiveDate)} · {item.reason} · {item.changedBy}</p></div>)}</div> : <Empty icon={<CalendarDays />} text={historyError || "Belum ada riwayat perubahan."} />)}

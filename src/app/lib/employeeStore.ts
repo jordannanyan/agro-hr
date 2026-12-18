@@ -19,7 +19,7 @@ const INCOMPLETE_LABELS: Record<string, string> = {
 };
 const ERROR_FIELDS: Record<string, string> = {
   ...Object.fromEntries(Object.entries(COLUMNS).map(([field, column]) => [column, field])),
-  entity_id: "company", supervisor_id: "supervisor", effective_date: "effectiveDate", change_reason: "changeReason",
+  entity_id: "company", supervisor_id: "supervisor", user_id: "userId", effective_date: "effectiveDate", change_reason: "changeReason",
 };
 
 function toEmployee(row: any, companyCode: (id: number) => string): Employee {
@@ -29,6 +29,7 @@ function toEmployee(row: any, companyCode: (id: number) => string): Employee {
     id: row.employee_code, dbId: row.id, photoFileId: row.photo_file_id, company: companyCode(row.entity_id),
     emergencyContact: { name: row.emergency_name ?? "", relationship: row.emergency_relationship ?? "", phone: row.emergency_phone ?? "" },
     bank: { bankName: row.bank_name ?? "", accountNumber: row.bank_account_number ?? "", accountName: row.bank_account_name ?? "" },
+    userId: row.user_id ?? null, userLabel: row.user_username ? `${row.user_name} (${row.user_username})` : "",
     supervisor: row.supervisor_code ?? "", resignDate: row.resign_date ?? "",
     incomplete: (row.incomplete as string[]).map((column) => INCOMPLETE_LABELS[column] ?? column),
     activity: row.activity, exitDate: row.exit_date ?? "", exitReason: row.exit_reason ?? "",
@@ -45,6 +46,13 @@ export function useEmployeeList() {
 }
 export const useEmployees = () => useEmployeeList().employees;
 
+export type LoginAccount = { id: number; name: string; username: string; email: string | null; position: string | null; company: string | null; employee_id: number | null };
+/** Akun yang masih bebas, ditambah akun milik karyawan yang sedang diedit. */
+export function useLoginAccounts(active: boolean, employeeId?: number) {
+  const { data, error } = useApi<LoginAccount[]>(active ? "/employees/accounts" : null);
+  return { accounts: (data ?? []).filter((item) => !item.employee_id || item.employee_id === employeeId), error };
+}
+
 export function useEmployeeHistory(employee: Employee | null) {
   const { data, error } = useApi<any>(employee ? `/employees/${employee.dbId}` : null);
   const history: EmployeeHistory[] = (data?.histories ?? []).map((item: any) => ({
@@ -59,6 +67,7 @@ function toBody(form: EmployeeForm, employees: Employee[]) {
     ...Object.fromEntries(Object.entries(COLUMNS).map(([field, column]) => [column, form[field as Plain]])),
     emergency_name: form.emergencyContact.name, emergency_relationship: form.emergencyContact.relationship, emergency_phone: form.emergencyContact.phone,
     bank_name: form.bank.bankName, bank_account_number: form.bank.accountNumber, bank_account_name: form.bank.accountName,
+    user_id: form.userId,
     supervisor_id: employees.find((entry) => entry.id === form.supervisor)?.dbId ?? null,
   };
 }
