@@ -1,0 +1,10 @@
+{
+  "description": "A shared HR operations hub for JNBS, SNBS, and WLI, helping teams navigate employee management modules and preview role-based notifications.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
